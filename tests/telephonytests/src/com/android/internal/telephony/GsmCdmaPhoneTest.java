@@ -4142,5 +4142,23 @@ public class GsmCdmaPhoneTest extends TelephonyTest {
         verify(mCT, never()).acceptCall();
         verify(mCT, never()).hangup(any(GsmCdmaCall.class));
     }
+
+    // DiamaneOS: network-state poll coalescing.
+    @Test
+    @SmallTest
+    public void testNotifyDeviceIdleStateChangedFlushesNetworkStatePoll() throws Exception {
+        replaceInstance(Phone.class, "mSignalStrengthController", mPhoneUT,
+                mSignalStrengthController);
+        clearInvocations(mSST);
+
+        mPhoneUT.notifyDeviceIdleStateChanged(false);
+        verify(mSST).flushNetworkStatePoll();
+        verify(mSignalStrengthController).onDeviceIdleStateChanged(false);
+
+        clearInvocations(mSST);
+        mPhoneUT.notifyDeviceIdleStateChanged(true);
+        verify(mSST, never()).flushNetworkStatePoll();
+        verify(mSignalStrengthController).onDeviceIdleStateChanged(true);
+    }
 }
 
