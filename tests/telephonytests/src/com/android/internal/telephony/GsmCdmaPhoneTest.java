@@ -56,6 +56,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import android.platform.test.annotations.RequiresFlagsDisabled;
+import android.platform.test.annotations.RequiresFlagsEnabled;
+import android.platform.test.flag.junit.CheckFlagsRule;
+import android.platform.test.flag.junit.DeviceFlagsValueProvider;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -125,6 +129,7 @@ import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
+import org.junit.Rule;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -142,6 +147,12 @@ import java.util.concurrent.atomic.AtomicReference;
 @RunWith(AndroidTestingRunner.class)
 @TestableLooper.RunWithLooper
 public class GsmCdmaPhoneTest extends TelephonyTest {
+    // Device tests use the optimized boot classpath. Mocking a flag cannot
+    // restore a branch removed from that image by read-only flag optimization.
+    @Rule
+    public final CheckFlagsRule mCheckFlagsRule =
+            DeviceFlagsValueProvider.createCheckFlagsRule();
+
     private static final String LOG_TAG = "GsmCdmaPhoneTest";
     private static final String TEST_EMERGENCY_NUMBER = "555";
     private static final int EVENT_SET_ICC_LOCK_ENABLED = 3;
@@ -171,6 +182,13 @@ public class GsmCdmaPhoneTest extends TelephonyTest {
         mUiccPort = mock(UiccPort.class);
         mMockCi = mock(CommandsInterface.class);
         adnRecordCache = mock(AdnRecordCache.class);
+        // Unit tests do not initialize PhoneFactory's radio-capability singleton.
+        RadioInterfaceCapabilityController radioController = mock(
+                RadioInterfaceCapabilityController.class);
+        doReturn(Collections.emptySet()).when(radioController).getCapabilities();
+        replaceInstance(RadioInterfaceCapabilityController.class, "sInstance", null,
+                radioController);
+
 
         doReturn(false).when(mSST).isDeviceShuttingDown();
         doReturn(true).when(mImsManager).isVolteEnabledByPlatform();
@@ -2914,6 +2932,7 @@ public class GsmCdmaPhoneTest extends TelephonyTest {
 
     @Test
     @SmallTest
+    @RequiresFlagsDisabled(Flags.FLAG_DELETE_CDMA)
     public void testEcbm() throws Exception {
         doReturn(false).when(mFeatureFlags).deleteCdma();
         assertFalse(mPhoneUT.isInEcm());
@@ -3674,6 +3693,26 @@ public class GsmCdmaPhoneTest extends TelephonyTest {
     }
 
     @Test
+    @RequiresFlagsDisabled(Flags.FLAG_KEY_CARRIER_2G_TOGGLE)
+    public void testUpdateDefaultEnable2gSettings_disabledFlagKeyCarrier2gToggle()
+            throws Exception {
+        mPhoneUT.mCi = mMockCi;
+        int subId = 1;
+        doReturn(subId).when(mSubscriptionManagerService).getSubId(anyInt());
+        doReturn(false).when(mFeatureFlags).keyCarrier2gToggle();
+        RadioInterfaceCapabilityController radioController = mock(
+                RadioInterfaceCapabilityController.class);
+        replaceInstance(RadioInterfaceCapabilityController.class, "sInstance", null,
+                radioController);
+
+        // Update cc settings
+        mPhoneUT.sendMessage(mPhoneUT.obtainMessage(Phone.EVENT_CARRIER_CONFIG_CHANGED));
+        processAllMessages();
+
+        verify(radioController, never()).getCapabilities();
+    }
+
+    @Test
     public void testUpdateDefaultEnable2gSettings_InvalidSubcriptionId() throws Exception {
         doReturn(SubscriptionManager.INVALID_SUBSCRIPTION_ID).when(mSubscriptionManagerService)
                 .getSubId(anyInt());
@@ -3858,6 +3897,7 @@ public class GsmCdmaPhoneTest extends TelephonyTest {
     }
 
     @Test
+    @RequiresFlagsEnabled(Flags.FLAG_OFFLOAD_STARTUP_BINDER_CALLS)
     public void testConstructor_offloadStartupBinderCalls_resourceTrue() throws Exception {
         mContextFixture.putBooleanResource(com.android.internal.R.bool.config_voice_capable, true);
         doReturn(true).when(mFeatureFlags).offloadStartupBinderCalls();
@@ -3874,6 +3914,7 @@ public class GsmCdmaPhoneTest extends TelephonyTest {
     }
 
     @Test
+    @RequiresFlagsEnabled(Flags.FLAG_OFFLOAD_STARTUP_BINDER_CALLS)
     public void testConstructor_offloadStartupBinderCalls_resourceFalse() throws Exception {
         mContextFixture.putBooleanResource(com.android.internal.R.bool.config_voice_capable, false);
         doReturn(true).when(mFeatureFlags).offloadStartupBinderCalls();
@@ -3890,6 +3931,7 @@ public class GsmCdmaPhoneTest extends TelephonyTest {
     }
 
     @Test
+    @RequiresFlagsDisabled(Flags.FLAG_OFFLOAD_STARTUP_BINDER_CALLS)
     public void testConstructor_noOffloadStartupBinderCalls() throws Exception {
         doReturn(false).when(mFeatureFlags).offloadStartupBinderCalls();
         doReturn(true).when(mTelephonyManager).isVoiceCapable();
